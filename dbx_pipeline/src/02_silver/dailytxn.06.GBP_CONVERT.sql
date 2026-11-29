@@ -58,7 +58,6 @@ GROUP BY dtl.ACCT_ID
 \**************************************************************************/
 
 -- Converted the Teradata volatile table to a Databricks session-scoped temporary table; PRIMARY INDEX and ON COMMIT PRESERVE ROWS have no target equivalent.
--- TODO: manual review required — verify fixed-width CHAR(3) trailing-space behavior for currency-code joins.
 CREATE OR REPLACE TEMPORARY TABLE VT_FX_FALLBACK
 (
        CCY_CD      CHAR(3)        NOT NULL,

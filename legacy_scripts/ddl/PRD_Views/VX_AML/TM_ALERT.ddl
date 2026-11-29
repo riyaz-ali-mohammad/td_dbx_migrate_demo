@@ -1,13 +1,11 @@
 ----------------------------------------
 -- Consumption view on transaction monitoring alerts.
--- Row filter : segment of the alerted party must be granted to the session user.
 ----------------------------------------
 
 REPLACE VIEW VX_AML.TM_ALERT
 AS
 LOCKING TABLE DB_AML.TM_ALERT               FOR ACCESS
 LOCKING TABLE DB_ODS.PARTY_SNAPSHOT         FOR ACCESS
-LOCKING TABLE DB_REFERENCE.VIEW_ACCESS_CTRL FOR ACCESS
 
 SELECT al.ALERT_ID,
        al.RULE_CD,
@@ -33,9 +31,4 @@ FROM
 
        LEFT OUTER JOIN
        DB_ODS.PARTY_SNAPSHOT           psn
-          ON  psn.PARTY_ID = al.PARTY_ID
-
-       INNER JOIN
-       DB_REFERENCE.VIEW_ACCESS_CTRL   acc
-          ON  acc.SEGMENT_CD = COALESCE (psn.SEGMENT_CD, 'RET')
-          AND acc.USER_NM    = USER;
+          ON  psn.PARTY_ID = al.PARTY_ID;

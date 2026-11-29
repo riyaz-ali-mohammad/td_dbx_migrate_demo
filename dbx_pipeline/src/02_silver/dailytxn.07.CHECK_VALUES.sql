@@ -782,7 +782,7 @@ BEGIN
   ));
   IF v_activity_cnt > 0 THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'dailytxn.07.CHECK_VALUES (BTEQ .quit 8): more than 5 percent of the loaded transactions have a DQ finding of class ERROR - see DB_STREAM_DATA.INFO_DLYTXN_DQ';
+      SET MESSAGE_TEXT = 'dailytxn.07.CHECK_VALUES (BTEQ .quit 8): more than 5 percent of the loaded transactions have a DQ finding of class ERROR - see DB_STREAM_DATA.INFO_DLYTXN_ERROR_LOG';
   END IF;
 END
 

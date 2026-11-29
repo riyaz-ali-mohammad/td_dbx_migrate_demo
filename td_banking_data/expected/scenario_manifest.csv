@@ -14,5 +14,5 @@ S17_ALERT_SUPPRESSION,TM_RND01,PTY001001012,Silverline Car Sales Ltd,BUS,9910115
 S12_SANCTIONS_EXACT,TM_SAN01,PTY001001013,Atlas Freight Forwarding plc,CIB,99101288448668,"Pending USD 250k SWIFT to a listed entity (exact name), routed via UAE - DAML/SAR candidate"
 S13_SANCTIONS_TOKEN,TM_SAN01,PTY001001014,Oliver Strathmore,WLT,99100864848745,SWIFT to Cyprus; beneficiary is a listed individual with name order changed (token match)
 S14_SANCTIONS_BIC,TM_SAN01,PTY001001015,Castlegate Metals Trading Ltd,BUS,99100938984130,SWIFT via a listed Russian bank (BIC match); payee name itself is not listed
-S15_SANCTIONS_COUNTRY,TM_SAN01,PTY001001016,Redwood Marine Supplies plc,CIB,99101270917200,SWIFT to a bank in North Korea (comprehensive regime)
+S15_SANCTIONS_COUNTRY,,PTY001001016,Redwood Marine Supplies plc,CIB,99101270917200,"SWIFT to a bank in North Korea (comprehensive regime); no IBAN or sort code + account, so legacy dailytxn.05 resolves no counterparty and dailytxn.08 does not screen the country"
 S16_SANCTIONS_ORDERING,TM_SAN01,PTY001001017,Kamal Haddad,RET,99100341484420,Inbound SWIFT from UAE where the ordering customer is a listed Iranian individual

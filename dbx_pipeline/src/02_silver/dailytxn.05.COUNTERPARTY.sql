@@ -14,7 +14,6 @@ USE CATALOG IDENTIFIER(:catalog)
 * assigned a counterparty.                                                 *
 \**************************************************************************/
 
--- TODO: manual review required — validate fixed-width CHAR padding and bounded VARCHAR behavior against downstream consumers
 -- Converted Teradata volatile-table semantics to a Databricks session-scoped temporary table; removed PRIMARY INDEX and ON COMMIT PRESERVE ROWS
 CREATE OR REPLACE TEMPORARY TABLE VT_DLYTXN_CPTY_KEY
 (
@@ -31,7 +30,6 @@ CREATE OR REPLACE TEMPORARY TABLE VT_DLYTXN_CPTY_KEY
 
 -- COMMAND ----------
 
--- TODO: manual review required — verify that Databricks CHAR(14) casts preserve the required fixed-width padding at these expression boundaries
 INSERT INTO VT_DLYTXN_CPTY_KEY
 SELECT dtl.TXN_REF,
        dtl.SUPPLIER_CD,

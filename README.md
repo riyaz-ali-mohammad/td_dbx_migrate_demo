@@ -1,6 +1,6 @@
 # Demo Batch: "AML Transaction Monitoring" Data Product (Teradata → Databricks)
 
-21 Teradata scripts and 137 DDLs (132 tables, 5 views) that run end to end as one medallion pipeline for UK retail and commercial banking anti-money laundering (AML). This is the input for the Genie Migrate + Devin demo. It is entirely banking-domain.
+21 Teradata scripts and 136 DDLs (131 tables, 5 views) that run end to end as one medallion pipeline for UK retail and commercial banking anti-money laundering (AML). This is the input for the Genie Migrate + Devin demo. It is entirely banking-domain.
 
 **Synthetic and neutral:** there are no real bank, customer or vendor names. Source systems use neutral placeholders: `REFSYS` (reference data), `KYCSYS` (customer/KYC master), `SANCSYS` (an OFSI-style consolidated sanctions list) and the daily transaction extract (`CBS1` core banking, `PAY1` payments hub, `CRD1` cards). There are no author or revision headers.
 
@@ -12,7 +12,7 @@
   - `amlmon`: transaction-monitoring rules, customer risk scoring, case management and MI
 
   `kycref.50/.55/.60` build the `DB_ODS.*_SNAPSHOT`, party/account and sanctions-token tables that `dailytxn.05–.10` enrich and screen against. `amlmon.*` consumes the transaction fact and the KYC model. Migrating all three shows **cross-pipeline lineage** in Unity Catalog.
-- **Every table has a DDL.** All 137 DDL objects are referenced by the scripts, and every table the scripts read or write has a DDL. The exceptions are the MultiLoad runtime work tables (`_WRK/_ERR/_UNQ/_LOG`) and the `VOLATILE` tables.
+- **Every table has a DDL.** All 136 DDL objects are referenced by the scripts, and every table the scripts read or write has a DDL. The exceptions are the MultiLoad runtime work tables (`_WRK/_ERR/_UNQ/_LOG`) and the `VOLATILE` tables.
 - **It covers the hard Teradata patterns:**
 
   | Pattern | Count |
@@ -52,7 +52,7 @@ file (H/D/T)  (DLYTXN_DATA_RAW +        (recon, typing,   (code/BIC upserts)   (
                          (daily summ + rolling     (12 rules → TM_ALERT)   (factor scoring, SCD2,       (cases, SLA, SAR      (DB_AML_MI dims
                           behaviour profile)                                EDD queue)                   candidates)            and aggregates)
                                                                                                                   │
-                                                                                     VX_AML.* (masked, row-filtered consumption views)
+                                                                                     VX_AML.* (consumption views)
 ```
 
 ## The 21 scripts (run order)
@@ -108,9 +108,9 @@ Thresholds come from `DB_ODS.TM_RULE_PARAM_SNAPSHOT` by segment (`RET/BUS/CIB/WL
 | `PRD_Base/DB_ODS` | 45 | Silver conformed reference, KYC and sanctions model; Gold transaction fact |
 | `PRD_Base/DB_AML` | 12 | Gold AML outputs: behaviour, alerts, screening hits, risk scores, cases, SARs |
 | `PRD_Base/DB_AML_MI` | 12 | Gold BI dimensions and aggregates |
-| `PRD_Base/DB_REFERENCE` | 11 | Static reference data (two tables are maintained by the batch) |
+| `PRD_Base/DB_REFERENCE` | 10 | Static reference data (two tables are maintained by the batch) |
 | `PRD_Base/DB_STREAM_DATA` | 11 | DQ error logs, control recon and duplicate history |
-| `PRD_Views/VX_AML` | 5 | Consumption views with PII masking and segment row filters |
+| `PRD_Views/VX_AML` | 5 | Consumption views |
 
 ## Tables to seed with synthetic data (maintained outside this batch)
 
@@ -124,7 +124,6 @@ Thresholds come from `DB_ODS.TM_RULE_PARAM_SNAPSHOT` by segment (`RET/BUS/CIB/WL
 | `DB_REFERENCE.CASE_QUEUE` | One queue per segment × priority range, with SLA in business days. Examples: `RETP1` (RET, priority 1–2, 5 days), `RETSTD` (RET, 3–5, 20 days), the same pairs for BUS/CIB/WLT, and `AMLGEN` (ALL, 1–5, 20 days), which is also the default |
 | `DB_REFERENCE.CALENDAR` | At least 3 years back and 4 months forward, with `BUS_DAY_IND` set |
 | `DB_REFERENCE.UK_BANK_HOLIDAY` | England & Wales bank holidays |
-| `DB_REFERENCE.VIEW_ACCESS_CTRL` | Demo users × segment, with PII and SAR access flags |
 
 `RISK_FACTOR_WEIGHT` factor codes, with the values each one takes:
 
@@ -169,7 +168,7 @@ You also need 4 synthetic landing files: REFSYS (fixed width, 10 record types), 
 | `VOLATILE` tables | Temp views / CTEs / session temp tables |
 | `<DB_ENV>` prefix templating | Unity Catalog `catalog.schema` plus DAB variables per environment |
 | `CHECK_VALUES` → `INFO_*_ERROR_LOG` | Pipeline expectations and Lakehouse Monitoring |
-| `LOCKING … FOR ACCESS` views with `USER`-based masking and row filters | UC row filters and column masks, ABAC tags on PII; metric views |
+| `LOCKING … FOR ACCESS` views | Plain views (snapshot isolation); metric views |
 
 ## Optional extensions
 

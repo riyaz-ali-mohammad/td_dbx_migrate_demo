@@ -15,5 +15,5 @@ history txns (DB_ODS.AML_TXN_DAILY seed),183670
 counterparties (DB_ODS.CPTY seed),1383
 account-days (DB_AML.ACCT_DAILY_SUMM seed),99959
 prior alerts / cases seeded,141 / 126
-expected alerts on run date,25
-expected screening hits,8
+expected alerts on run date,24
+expected screening hits,7

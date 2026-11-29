@@ -22,6 +22,7 @@ Usage:  python3 generate_aml_data.py --out ..  [--run-date 2026-11-25] [--seed 4
                                      [--parties 1000] [--history-days 150]
 """
 import argparse
+import tempfile
 import csv
 import datetime as dt
 import math
@@ -517,6 +518,7 @@ class Gen:
         self.run = D.fromisoformat(a.run_date)
         self.hist_start = self.run - a.history_days * ONE
         self.out = os.path.abspath(a.out)
+        self.expected_only = getattr(a, "expected_only", False)
         self.parties, self.accts, self.rels, self.aliases = {}, {}, [], []
         self.hist, self.daily = [], []          # typed txn dicts
         self.cpty = {}                          # (key, norm) -> row
@@ -1087,7 +1089,7 @@ class Gen:
         p = self.add_party("CIB", "O", name="Redwood Marine Supplies plc", sic="46900", overdue=False, rating="M")
         a = self.add_acct(p, "CIBCUR", open_dt=R - 2600 * ONE)
         Dy.append(self.txn(a, R, "SWFO", 8000.00, cpty=dict(nm="Taedong Marine Parts Co", iban="", bic="", ctry="KP", bank="KP"), orig_ccy="USD", narr="SPARE PARTS"))
-        scen("S15_SANCTIONS_COUNTRY", "TM_SAN01", p, a, "SWIFT to a bank in North Korea (comprehensive regime)")
+        scen("S15_SANCTIONS_COUNTRY", "", p, a, "SWIFT to a bank in North Korea (comprehensive regime); no IBAN or sort code + account, so legacy dailytxn.05 resolves no counterparty and dailytxn.08 does not screen the country")
         # S16 ordering customer (inbound)
         p = self.add_party("RET", "I", name="Kamal Haddad", nationality="GB", exp_turnover=6000, overdue=False, pep=False, rating="L")
         a = self.add_acct(p, "RETCUR", open_dt=R - 1100 * ONE)
@@ -1267,11 +1269,13 @@ class Gen:
                                         TOKENS=tokens(full), QUAL="L" if row["ALIAS_QUALITY"] == "Low" else "G",
                                         REGIME=row["REGIME"]))
         self.sanc_bics = {}
+        self.sanc_bic_full = {}
         import re
         for e in self.sanc_entities:
             m = re.search(r"(SWIFT/BIC|SWIFT|BIC)[ :/]{1,3}([A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?)", e["OTHER"].upper())
             if m:
                 self.sanc_bics[m.group(2)[:8]] = e["GROUP_ID"]
+                self.sanc_bic_full[m.group(2)[:8]] = m.group(2)
 
     # ------------------------------------------------------------------ enrichment (mirror of dailytxn.05-.10)
     def cpty_for(self, x, d):
@@ -1366,11 +1370,18 @@ class Gen:
         return fp
 
     def write_all(self):
-        self.write_refsys()
-        self.write_kycsys()
-        self.write_sancsys()
-        self.write_dailytxn()
-        self.write_seeds()
+        # the seed writers also build state the expected results need, so with --expected-only
+        # they still run but write to a scratch directory
+        out = self.out
+        with tempfile.TemporaryDirectory() as tmp:
+            if self.expected_only:
+                self.out = tmp
+            self.write_refsys()
+            self.write_kycsys()
+            self.write_sancsys()
+            self.write_dailytxn()
+            self.write_seeds()
+            self.out = out
         self.write_expected()
 
     def write_refsys(self):
@@ -1618,13 +1629,6 @@ class Gen:
                             MTH_END_IND="Y" if nxt.month != d.month else "N"))
             d = nxt
         self.write_csv("DB_REFERENCE.CALENDAR", ["CAL_DT", "BUS_DAY_IND", "YR_MON", "YR_NR", "MTH_NR", "DAY_OF_WK_NR", "MTH_END_IND"], cal)
-        vac = []
-        for u, segs, pii, sar in (("AML_ANALYST_RET", ["RET", "UNK"], "Y", "N"), ("AML_ANALYST_CORP", ["BUS", "CIB"], "Y", "N"),
-                                  ("AML_ANALYST_WLT", ["WLT"], "Y", "N"), ("MLRO", SEGMENTS + ["UNK"], "Y", "Y"),
-                                  ("MI_REPORTING", SEGMENTS + ["UNK"], "N", "N"), ("DEMO_USER", SEGMENTS + ["UNK"], "Y", "Y")):
-            for s in segs:
-                vac.append(dict(USER_NM=u, SEGMENT_CD=s, PII_ACCESS_IND=pii, SAR_ACCESS_IND=sar))
-        self.write_csv("DB_REFERENCE.VIEW_ACCESS_CTRL", ["USER_NM", "SEGMENT_CD", "PII_ACCESS_IND", "SAR_ACCESS_IND"], vac)
         self.write_csv("DB_REFERENCE.BIC_DIRECTORY", ["BIC_CD", "BANK_NM", "CTRY_2_CD", "AUTO_ADDED_IND", "CO_UPD_TMS"],
                        [dict(BIC_CD=OWN_BIC, BANK_NM=OWN_BANK, CTRY_2_CD="GB", AUTO_ADDED_IND="N", CO_UPD_TMS=tms)] +
                        [dict(BIC_CD=b + "XXX", BANK_NM=n, CTRY_2_CD="GB", AUTO_ADDED_IND="N", CO_UPD_TMS=tms) for n, b in PEER_BANKS] +
@@ -1832,37 +1836,42 @@ class Gen:
             if f["BOOKING_DT"] != self.run or f["LOAD_TMS"].date() != self.run + ONE:
                 continue
             roles = [("CP", f["CPTY_NM"]), ("OR", f["ORDERING_CUST_NM"]), ("BE", f["BENEF_CUST_NM"]), ("MR", f["MERCHANT_NM"])]
-            seen = set()
+            # dailytxn.08: one hit per (role, listed entity); best candidate by score desc, match type asc
+            cands = {}
+
+            def cand(role, g, mt, sc, nm, **kw):
+                cur = cands.get((role, g))
+                if cur is None or (-sc, mt) < (-cur["MATCH_SCORE"], cur["MATCH_TYP_CD"]):
+                    cands[(role, g)] = dict(TXN_REF=f["TXN_REF"], SUPPLIER_CD=f["SUPPLIER_CD"], ACCT_ID=f["ACCT_ID"],
+                                            NM_ROLE_CD=role, SCREENED_NM=nm, GROUP_ID=g, MATCH_TYP_CD=mt, MATCH_SCORE=sc, **kw)
+
             for role, nm in roles:
                 if not nm:
                     continue
                 nn = norm(nm)
                 toks = set(tokens(nm))
-                best = {}
                 for n in names_by_norm.get(nn, []):
-                    best[n["GROUP_ID"]] = max(best.get(n["GROUP_ID"], ("", 0)), ("EXACT", 100.0), key=lambda z: z[1])
-                cand = Counter()
+                    cand(role, n["GROUP_ID"], "EXACT", 100.0, nm)
+                cnt = Counter()
                 for t in toks:
                     for i in tok_index.get(t, ()):
-                        cand[i] += 1
-                for i, m in cand.items():
+                        cnt[i] += 1
+                for i, m in cnt.items():
                     n = by_id[i]
                     if m >= 2 and m / len(n["TOKENS"]) >= 0.75:
-                        sc = round(100.0 * m / len(n["TOKENS"]), 2)
-                        if n["GROUP_ID"] not in best or best[n["GROUP_ID"]][1] < sc:
-                            best[n["GROUP_ID"]] = ("TOKEN", sc)
-                for g, (mt, sc) in best.items():
-                    if (role, g) not in seen:
-                        seen.add((role, g))
-                        hits.append(dict(TXN_REF=f["TXN_REF"], SUPPLIER_CD=f["SUPPLIER_CD"], ACCT_ID=f["ACCT_ID"],
-                                         NM_ROLE_CD=role, SCREENED_NM=nm, GROUP_ID=g, MATCH_TYP_CD=mt, MATCH_SCORE=sc))
-            for cc in {f["CPTY_CTRY_CD"], f["CPTY_BANK_CTRY_CD"]} & comp:
-                hits.append(dict(TXN_REF=f["TXN_REF"], SUPPLIER_CD=f["SUPPLIER_CD"], ACCT_ID=f["ACCT_ID"], NM_ROLE_CD="CP",
-                                 SCREENED_NM=f["CPTY_NM"], GROUP_ID=-1, MATCH_TYP_CD="CTRY", MATCH_SCORE=100.0, CTRY=cc))
-            for b in {f["CPTY_BIC_CD"][:8] if f["CPTY_BIC_CD"] else None, f["INTERMED_BIC_CD"][:8] if f["INTERMED_BIC_CD"] else None}:
+                        # legacy caps token matches at 99 so that they never outrank an exact match
+                        cand(role, n["GROUP_ID"], "TOKEN", min(99.0, round(100.0 * m / len(n["TOKENS"]), 2)), nm)
+            # legacy screens the counterparty country only when dailytxn.05 resolved a counterparty
+            # (IBAN or sort code + account present); score 80
+            if f["CPTY_ID"]:
+                for cc in sorted({f["CPTY_CTRY_CD"], f["CPTY_BANK_CTRY_CD"]} & comp):
+                    cand("CP", -1, "CTRY", 80.0, f["CPTY_NM"], CTRY=cc)
+            # BIC: screened value is the BIC itself; 100 on the full BIC, 95 on the 8 character prefix
+            for role, bic in (("CP", f["CPTY_BIC_CD"]), ("IB", f["INTERMED_BIC_CD"])):
+                b = bic.strip()[:8] if bic else None
                 if b and b in self.sanc_bics:
-                    hits.append(dict(TXN_REF=f["TXN_REF"], SUPPLIER_CD=f["SUPPLIER_CD"], ACCT_ID=f["ACCT_ID"], NM_ROLE_CD="CP",
-                                     SCREENED_NM=f["CPTY_NM"], GROUP_ID=self.sanc_bics[b], MATCH_TYP_CD="BIC", MATCH_SCORE=100.0))
+                    cand(role, self.sanc_bics[b], "BIC", 100.0 if self.sanc_bic_full[b] == bic.strip() else 95.0, bic.strip())
+            hits.extend(cands.values())
         return hits
 
     def simulate_rules(self, fact, hits):
@@ -1905,7 +1914,8 @@ class Gen:
                     cr3 = sum(s_by_acct[a][dd]["CR_GBP_AMT"] for dd in (d - 2 * ONE, d - ONE, d) if dd in s_by_acct[a])
                     moved += min(s["DR_GBP_AMT"], cr3)
                 if cr > p["amt"] and moved * 100 >= cr * p["pct"] and R in days and days[R]["DR_GBP_AMT"] > 0:
-                    res.append(("TM_RPM01", a, cr, 0))
+                    # legacy: amount moved out, and the number of transactions in the window
+                    res.append(("TM_RPM01", a, moved, sum(s["CR_CNT"] + s["DR_CNT"] for s in days.values())))
             for rule, flt in (("TM_HRC01", lambda t: t["HRC_IND"] == "Y"),
                               ("TM_GMB01", lambda t: t["DR_CR_IND"] == "D" and t["MCC_CD"] in MCC and (MCC[t["MCC_CD"]][4] == "Y" or MCC[t["MCC_CD"]][5] == "Y")),
                               ("TM_CSH01", lambda t: t["DR_CR_IND"] == "C" and t["CASH_IND"] == "Y" and SIC.get(party["SIC_CD"], ("", "", "", "N"))[3] != "Y")):
@@ -1930,7 +1940,7 @@ class Gen:
                 dsp = (R - (max(prev) if prev else (last or acct["OPEN_DT"] or R))).days
                 p = rule_param("TM_DRM01", seg)
                 if (dsp >= p["cnt"] or acct["ACCT_STATUS_CD"] == "D") and sm["CR_GBP_AMT"] + sm["DR_GBP_AMT"] > p["amt"]:
-                    res.append(("TM_DRM01", a, sm["CR_GBP_AMT"] + sm["DR_GBP_AMT"], dsp))
+                    res.append(("TM_DRM01", a, sm["CR_GBP_AMT"] + sm["DR_GBP_AMT"], sm["CR_CNT"] + sm["DR_CNT"]))
                 roll30 = sum(s["CR_GBP_AMT"] for d, s in s_by_acct[a].items() if R - 29 * ONE <= d <= R)
                 prior = sum(s["CR_GBP_AMT"] for d, s in s_by_acct[a].items() if R - 120 * ONE <= d <= R - 31 * ONE) / 3
                 if sm["CR_CNT"] > 0:
@@ -1948,7 +1958,9 @@ class Gen:
                     res.append(("TM_MUL01", a, sum(t["G"] for t in sel), len({t["CPTY_ID"] for t in sel})))
         for a in sorted({h["ACCT_ID"] for h in hits if h["ACCT_ID"]}):
             if acct_seg.get(a) in SEGMENTS:
-                res.append(("TM_SAN01", a, 0.0, len([h for h in hits if h["ACCT_ID"] == a])))
+                # legacy: several hits on the same payment count once; amount is the GBP value of those payments
+                refs = {(h["TXN_REF"], h["SUPPLIER_CD"]) for h in hits if h["ACCT_ID"] == a}
+                res.append(("TM_SAN01", a, sum(t["G"] for t in by_acct.get(a, ()) if (t["TXN_REF"], t["SUPPLIER_CD"]) in refs), len(refs)))
         # suppression against seeded prior alerts
         prior = {(al["RULE_CD"], al["ACCT_ID"]) for al in self.prior_alerts
                  if R - 30 * ONE <= al["BUSINESS_DT"] <= R - ONE and al["ALERT_STATUS_CD"] != "CLOSD"}
@@ -2107,6 +2119,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--parties", type=int, default=1000)
     ap.add_argument("--history-days", type=int, default=150)
+    ap.add_argument("--expected-only", action="store_true", help="rewrite only expected/, leave landing/ and seed/ untouched")
     a = ap.parse_args()
     print(f"Generating AML demo data: run date {a.run_date}, seed {a.seed}, {a.parties} parties -> {os.path.abspath(a.out)}")
     Gen(a).run_all()

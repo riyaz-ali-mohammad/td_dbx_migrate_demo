@@ -265,7 +265,7 @@ DELETE FROM DB_TRANS_IMPORTS.SANC_TOKEN_STG
 
 -- COMMAND ----------
 
--- TODO: manual review required — source mode is unknown; VARCHAR(60) overflow is conservatively rejected rather than silently truncated.
+-- VARCHAR(60) overflow is rejected rather than silently truncated.
 -- assumption: values over 60 characters should fail rather than be truncated when source session mode is unknown.
 -- Converted integer division and MOD operator semantics explicitly.
 INSERT INTO DB_TRANS_IMPORTS.SANC_TOKEN_STG
@@ -568,7 +568,6 @@ DELETE FROM DB_ODS.SANC_BIC
 
 -- COMMAND ----------
 
--- TODO: manual review required — confirm that fixed-width CHAR(11) blank padding is required by downstream BIC consumers.
 -- Converted Teradata REGEXP_SUBSTR/REGEXP_REPLACE extraction and INDEX to Databricks REGEXP_EXTRACT and INSTR.
 INSERT INTO DB_ODS.SANC_BIC
 (

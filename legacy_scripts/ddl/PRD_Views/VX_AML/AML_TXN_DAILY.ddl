@@ -1,13 +1,10 @@
 ----------------------------------------
 -- Consumption view on the AML transaction fact.
--- Row filter : only segments granted to the session user in DB_REFERENCE.VIEW_ACCESS_CTRL
--- Column mask: counterparty / customer names, IBAN and card token unless PII_ACCESS_IND = 'Y'
 ----------------------------------------
 
 REPLACE VIEW VX_AML.AML_TXN_DAILY
 AS
 LOCKING TABLE DB_ODS.AML_TXN_DAILY          FOR ACCESS
-LOCKING TABLE DB_REFERENCE.VIEW_ACCESS_CTRL FOR ACCESS
 
 SELECT
        txn.TXN_REF,
@@ -36,23 +33,18 @@ SELECT
        txn.ROUND_AMT_IND,
        txn.NARRATIVE_TXT,
        txn.CPTY_ID,
-       CASE WHEN acc.PII_ACCESS_IND = 'Y' THEN txn.CPTY_NM ELSE CAST ('*** MASKED ***' AS VARCHAR(140)) END
-                                                   AS CPTY_NM,
+       txn.CPTY_NM,
        txn.CPTY_SORT_CD,
        txn.CPTY_ACCT_NR,
-       CASE WHEN acc.PII_ACCESS_IND = 'Y' OR txn.CPTY_IBAN IS NULL THEN txn.CPTY_IBAN
-            ELSE SUBSTR (txn.CPTY_IBAN, 1, 4) || '**************' || SUBSTR (TRIM (txn.CPTY_IBAN), CHARACTER_LENGTH (TRIM (txn.CPTY_IBAN)) - 3, 4) END
-                                                   AS CPTY_IBAN,
+       txn.CPTY_IBAN,
        txn.CPTY_BIC_CD,
        txn.CPTY_BANK_CTRY_CD,
        txn.CPTY_CTRY_CD,
        txn.CPTY_CTRY_RISK_CD,
        txn.CPTY_INTERNAL_IND,
        txn.CPTY_PARTY_ID,
-       CASE WHEN acc.PII_ACCESS_IND = 'Y' THEN txn.ORDERING_CUST_NM ELSE CAST ('*** MASKED ***' AS VARCHAR(140)) END
-                                                   AS ORDERING_CUST_NM,
-       CASE WHEN acc.PII_ACCESS_IND = 'Y' THEN txn.BENEF_CUST_NM ELSE CAST ('*** MASKED ***' AS VARCHAR(140)) END
-                                                   AS BENEF_CUST_NM,
+       txn.ORDERING_CUST_NM,
+       txn.BENEF_CUST_NM,
        txn.PAYMENT_REF,
        txn.E2E_ID,
        txn.UETR,
@@ -62,9 +54,7 @@ SELECT
        txn.MCC_RISK_CD,
        txn.MERCHANT_NM,
        txn.MERCHANT_CTRY_CD,
-       CASE WHEN acc.PII_ACCESS_IND = 'Y' OR txn.CARD_TOKEN IS NULL THEN txn.CARD_TOKEN
-            ELSE CAST ('************' || SUBSTR (TRIM (txn.CARD_TOKEN), CHARACTER_LENGTH (TRIM (txn.CARD_TOKEN)) - 3, 4) AS CHAR(19)) END
-                                                   AS CARD_TOKEN,
+       txn.CARD_TOKEN,
        txn.CARD_PRESENT_IND,
        txn.ATM_ID,
        txn.BRANCH_SORT_CD,
@@ -91,9 +81,4 @@ SELECT
        txn.LOAD_TMS,
        txn.CO_UPD_TMS
 FROM
-       DB_ODS.AML_TXN_DAILY            txn
-
-       INNER JOIN
-       DB_REFERENCE.VIEW_ACCESS_CTRL   acc
-          ON  acc.SEGMENT_CD = txn.SEGMENT_CD
-          AND acc.USER_NM    = USER;
+       DB_ODS.AML_TXN_DAILY            txn;

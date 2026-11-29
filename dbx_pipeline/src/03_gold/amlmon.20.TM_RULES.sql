@@ -108,7 +108,7 @@ BEGIN
   ));
   IF v_activity_cnt = 0 THEN
     SIGNAL SQLSTATE '45000'
-      SET MESSAGE_TEXT = 'amlmon.20.TM_RULES (BTEQ .quit 9): no active rule parameters in DB_ODS.TM_RULE_PARAM for the business date';
+      SET MESSAGE_TEXT = 'amlmon.20.TM_RULES (BTEQ .quit 9): no active rule parameters in DB_ODS.TM_RULE_PARAM_SNAPSHOT for the business date';
   END IF;
 END
 

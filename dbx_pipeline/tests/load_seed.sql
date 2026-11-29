@@ -355,11 +355,3 @@ FROM read_files(:seed_path || '/DB_REFERENCE.UK_BANK_HOLIDAY.csv',
 
 -- COMMAND ----------
 
-INSERT OVERWRITE DB_REFERENCE.VIEW_ACCESS_CTRL
-SELECT
-       CAST(NULLIF(USER_NM, '') AS VARCHAR(128)) AS USER_NM,
-       CAST(NULLIF(SEGMENT_CD, '') AS CHAR(3)) AS SEGMENT_CD,
-       CAST(NULLIF(PII_ACCESS_IND, '') AS CHAR(1)) AS PII_ACCESS_IND,
-       CAST(NULLIF(SAR_ACCESS_IND, '') AS CHAR(1)) AS SAR_ACCESS_IND
-FROM read_files(:seed_path || '/DB_REFERENCE.VIEW_ACCESS_CTRL.csv',
-                format => 'csv', header => true, inferSchema => false, multiLine => true, escape => '"')

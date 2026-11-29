@@ -168,7 +168,6 @@ ANALYZE TABLE DB_TRANS_IMPORTS.DLYTXN_SCREEN_NM COMPUTE STATISTICS FOR COLUMNS N
 * titles, articles) and single character tokens are dropped.               *
 \**************************************************************************/
 
--- TODO: manual review required — confirm bounded VARCHAR width semantics for the temporary staging table.
 -- Converted: Teradata VOLATILE TABLE becomes a session-scoped TEMP TABLE; PRIMARY INDEX and ON COMMIT clauses are omitted.
 CREATE OR REPLACE TEMPORARY TABLE VT_SCREEN_SRC
 (

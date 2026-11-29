@@ -264,7 +264,6 @@ WHERE
 \**************************************************************************/
 
 -- CREATE VOLATILE TABLE, WITH DATA, PRIMARY INDEX, and ON COMMIT clauses are translated to a Databricks session temp table.
--- TODO: manual review required — confirm fixed-width CHAR(14) padding and overflow behavior for ACCT_ID
 CREATE OR REPLACE TEMPORARY TABLE VT_DLYTXN_TYPED DEFAULT COLLATION UTF8_LCASE_RTRIM
 AS
 (

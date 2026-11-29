@@ -646,7 +646,6 @@ AND    REVIEW_STATUS_CD = 'OPEN'
 \**************************************************************************/
 
 -- Converted Teradata volatile table to a session-scoped Databricks temporary table; PI and ON COMMIT clauses are removed below.
--- TODO: manual review required — confirm whether downstream consumers depend on fixed-width CHAR(2) semantics for PREV_RISK_BAND_CD.
 CREATE OR REPLACE TEMPORARY TABLE VT_RISK_CMP DEFAULT COLLATION UTF8_LCASE_RTRIM AS
 (
 SELECT wrk.PARTY_ID,

@@ -1,12 +1,10 @@
 ----------------------------------------
 -- Consumption view on AML investigation cases.
--- Row filter : case segment must be granted to the session user.
 ----------------------------------------
 
 REPLACE VIEW VX_AML.AML_CASE
 AS
 LOCKING TABLE DB_AML.AML_CASE               FOR ACCESS
-LOCKING TABLE DB_REFERENCE.VIEW_ACCESS_CTRL FOR ACCESS
 
 SELECT cse.CASE_ID,
        cse.PARTY_ID,
@@ -32,9 +30,4 @@ SELECT cse.CASE_ID,
        cse.CLOSE_REASON_CD,
        cse.CO_UPD_TMS
 FROM
-       DB_AML.AML_CASE                 cse
-
-       INNER JOIN
-       DB_REFERENCE.VIEW_ACCESS_CTRL   acc
-          ON  acc.SEGMENT_CD = cse.SEGMENT_CD
-          AND acc.USER_NM    = USER;
+       DB_AML.AML_CASE                 cse;
