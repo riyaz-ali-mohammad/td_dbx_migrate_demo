@@ -1,0 +1,196 @@
+# One Lakeflow Job for the whole AML batch: DDL (idempotent) -> 4 loaders -> 17 transformation steps in the
+# run order of the legacy README. Every task is a SQL notebook on a serverless SQL warehouse; a failing
+# SIGNAL (former BTEQ .quit) fails its task and stops everything downstream.
+resources:
+  jobs:
+    aml_daily_batch:
+      name: "[${bundle.target}] AML daily batch (Teradata migration)"
+      max_concurrent_runs: 1
+      tags:
+        aidevkit_project: ai-dev-kit
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: landing_path
+          default: ${var.landing_path}
+      tasks:
+        - task_key: ddl_00_schemas
+          notebook_task:
+            notebook_path: ../src/ddl/00_schemas.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: ddl_db_aml
+          depends_on:
+            - task_key: ddl_00_schemas
+          notebook_task:
+            notebook_path: ../src/ddl/db_aml.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: ddl_db_aml_mi
+          depends_on:
+            - task_key: ddl_00_schemas
+          notebook_task:
+            notebook_path: ../src/ddl/db_aml_mi.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: ddl_db_ods
+          depends_on:
+            - task_key: ddl_00_schemas
+          notebook_task:
+            notebook_path: ../src/ddl/db_ods.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: ddl_db_reference
+          depends_on:
+            - task_key: ddl_00_schemas
+          notebook_task:
+            notebook_path: ../src/ddl/db_reference.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: ddl_db_stream_data
+          depends_on:
+            - task_key: ddl_00_schemas
+          notebook_task:
+            notebook_path: ../src/ddl/db_stream_data.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: ddl_db_trans_imports
+          depends_on:
+            - task_key: ddl_00_schemas
+          notebook_task:
+            notebook_path: ../src/ddl/db_trans_imports.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: ddl_vx_aml_views
+          depends_on:
+            - task_key: ddl_db_aml
+            - task_key: ddl_db_aml_mi
+            - task_key: ddl_db_ods
+            - task_key: ddl_db_reference
+            - task_key: ddl_db_stream_data
+            - task_key: ddl_db_trans_imports
+          notebook_task:
+            notebook_path: ../src/ddl/vx_aml_views.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_15_LOAD_REFSYS
+          depends_on:
+            - task_key: ddl_vx_aml_views
+          notebook_task:
+            notebook_path: ../src/01_bronze/kycref.15.LOAD_REFSYS.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_15_LOAD_KYCSYS
+          depends_on:
+            - task_key: ddl_vx_aml_views
+          notebook_task:
+            notebook_path: ../src/01_bronze/kycref.15.LOAD_KYCSYS.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_15_LOAD_SANCSYS
+          depends_on:
+            - task_key: ddl_vx_aml_views
+          notebook_task:
+            notebook_path: ../src/01_bronze/kycref.15.LOAD_SANCSYS.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_02_LOAD_DATA
+          depends_on:
+            - task_key: ddl_vx_aml_views
+          notebook_task:
+            notebook_path: ../src/01_bronze/dailytxn.02.LOAD_DATA.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_35_REFSYS_TRANSFORMATION
+          depends_on:
+            - task_key: kycref_15_LOAD_REFSYS
+            - task_key: kycref_15_LOAD_KYCSYS
+            - task_key: kycref_15_LOAD_SANCSYS
+            - task_key: dailytxn_02_LOAD_DATA
+          notebook_task:
+            notebook_path: ../src/02_silver/kycref.35.REFSYS_TRANSFORMATION.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_40_REFSYS_ODS
+          depends_on:
+            - task_key: kycref_35_REFSYS_TRANSFORMATION
+          notebook_task:
+            notebook_path: ../src/02_silver/kycref.40.REFSYS_ODS.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_50_REFSYS_SNP_TABLES
+          depends_on:
+            - task_key: kycref_40_REFSYS_ODS
+          notebook_task:
+            notebook_path: ../src/02_silver/kycref.50.REFSYS_SNP_TABLES.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_55_KYCSYS
+          depends_on:
+            - task_key: kycref_50_REFSYS_SNP_TABLES
+          notebook_task:
+            notebook_path: ../src/02_silver/kycref.55.KYCSYS.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: kycref_60_SANCSYS
+          depends_on:
+            - task_key: kycref_55_KYCSYS
+          notebook_task:
+            notebook_path: ../src/02_silver/kycref.60.SANCSYS.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_03_TRANSFORM_DATA
+          depends_on:
+            - task_key: kycref_60_SANCSYS
+          notebook_task:
+            notebook_path: ../src/02_silver/dailytxn.03.TRANSFORM_DATA.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_04_CAT_UPDATES
+          depends_on:
+            - task_key: dailytxn_03_TRANSFORM_DATA
+          notebook_task:
+            notebook_path: ../src/02_silver/dailytxn.04.CAT_UPDATES.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_05_COUNTERPARTY
+          depends_on:
+            - task_key: dailytxn_04_CAT_UPDATES
+          notebook_task:
+            notebook_path: ../src/02_silver/dailytxn.05.COUNTERPARTY.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_06_GBP_CONVERT
+          depends_on:
+            - task_key: dailytxn_05_COUNTERPARTY
+          notebook_task:
+            notebook_path: ../src/02_silver/dailytxn.06.GBP_CONVERT.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_07_CHECK_VALUES
+          depends_on:
+            - task_key: dailytxn_06_GBP_CONVERT
+          notebook_task:
+            notebook_path: ../src/02_silver/dailytxn.07.CHECK_VALUES.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_08_SANCTIONS_SCREEN
+          depends_on:
+            - task_key: dailytxn_07_CHECK_VALUES
+          notebook_task:
+            notebook_path: ../src/02_silver/dailytxn.08.SANCTIONS_SCREEN.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: dailytxn_10_APPLY_DAILY_TXN
+          depends_on:
+            - task_key: dailytxn_08_SANCTIONS_SCREEN
+          notebook_task:
+            notebook_path: ../src/03_gold/dailytxn.10.APPLY_DAILY_TXN.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: amlmon_15_ACCT_PROFILE
+          depends_on:
+            - task_key: dailytxn_10_APPLY_DAILY_TXN
+          notebook_task:
+            notebook_path: ../src/03_gold/amlmon.15.ACCT_PROFILE.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: amlmon_20_TM_RULES
+          depends_on:
+            - task_key: amlmon_15_ACCT_PROFILE
+          notebook_task:
+            notebook_path: ../src/03_gold/amlmon.20.TM_RULES.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: amlmon_30_CUST_RISK_SCORE
+          depends_on:
+            - task_key: amlmon_20_TM_RULES
+          notebook_task:
+            notebook_path: ../src/03_gold/amlmon.30.CUST_RISK_SCORE.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: amlmon_40_CASE_MGMT
+          depends_on:
+            - task_key: amlmon_30_CUST_RISK_SCORE
+          notebook_task:
+            notebook_path: ../src/03_gold/amlmon.40.CASE_MGMT.sql
+            warehouse_id: ${var.warehouse_id}
+        - task_key: amlmon_50_MI_DAILY
+          depends_on:
+            - task_key: amlmon_40_CASE_MGMT
+          notebook_task:
+            notebook_path: ../src/03_gold/amlmon.50.MI_DAILY.sql
+            warehouse_id: ${var.warehouse_id}

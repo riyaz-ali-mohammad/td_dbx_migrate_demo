@@ -1,0 +1,38 @@
+-- Databricks notebook source
+-- MAGIC %md
+-- MAGIC # Schemas
+-- MAGIC One Unity Catalog schema per Teradata database. `<DB_ENV>` (PRD_/UAT_ prefix) is replaced by the `catalog` parameter.
+-- MAGIC
+-- MAGIC Default collation `UTF8_LCASE_RTRIM` reproduces Teradata `NOT CASESPECIFIC` comparison (case-insensitive, trailing blanks ignored) for every string column created in these schemas.
+
+-- COMMAND ----------
+
+USE CATALOG IDENTIFIER(:catalog)
+
+-- COMMAND ----------
+
+CREATE SCHEMA IF NOT EXISTS DB_AML DEFAULT COLLATION UTF8_LCASE_RTRIM
+
+-- COMMAND ----------
+
+CREATE SCHEMA IF NOT EXISTS DB_AML_MI DEFAULT COLLATION UTF8_LCASE_RTRIM
+
+-- COMMAND ----------
+
+CREATE SCHEMA IF NOT EXISTS DB_ODS DEFAULT COLLATION UTF8_LCASE_RTRIM
+
+-- COMMAND ----------
+
+CREATE SCHEMA IF NOT EXISTS DB_REFERENCE DEFAULT COLLATION UTF8_LCASE_RTRIM
+
+-- COMMAND ----------
+
+CREATE SCHEMA IF NOT EXISTS DB_STREAM_DATA DEFAULT COLLATION UTF8_LCASE_RTRIM
+
+-- COMMAND ----------
+
+CREATE SCHEMA IF NOT EXISTS DB_TRANS_IMPORTS DEFAULT COLLATION UTF8_LCASE_RTRIM
+
+-- COMMAND ----------
+
+CREATE SCHEMA IF NOT EXISTS VX_AML DEFAULT COLLATION UTF8_LCASE_RTRIM

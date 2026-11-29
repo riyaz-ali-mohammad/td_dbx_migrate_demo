@@ -1,0 +1,24 @@
+bundle:
+  name: td_dbx_aml_migration
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds the schemas DB_AML, DB_ODS, ... (one schema per Teradata database)
+  landing_path:
+    description: Volume folder with kycref.refsys.dat, kycref.kycsys.dat, kycref.sancsys.txt and the daily transaction file
+  warehouse_id:
+    description: Serverless SQL warehouse that runs the SQL notebooks
+
+targets:
+  dev:
+    default: true
+    mode: development
+    workspace:
+      host: https://fevm-serverless-stable-dwxb7a.cloud.databricks.com
+    variables:
+      catalog: serverless_stable_dwxb7a_catalog
+      landing_path: /Volumes/serverless_stable_dwxb7a_catalog/db_stream_data/landing/landing
+      warehouse_id: 95a3308afcafbcd6
